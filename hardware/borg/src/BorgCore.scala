@@ -98,6 +98,7 @@ class IssueStatsIO extends Bundle {
   val kind       = UInt(2.W)   // the issuing slot's program: 0 fragment, 1 vertex or compute, 2 setup, 3 raster
   val active     = Bool()      // the issuing slot runs
   val tex        = UInt(5.W)   // BorgSampler's prof
+  val masked     = Bool()      // an instruction at its operands with every lane of its slot off
 }
 
 /** A quad the core keeps: where its program is and whether it runs. */
@@ -270,6 +271,7 @@ class BorgCore(val cfg: BorgConfig = BorgConfig.Default) extends Module {
   val flagsX = BorgLane.later(true.B)(RegEnable(opFlags, 0.U.asTypeOf(opFlags), issuing), cfg.cBusyLoad - cfg.cOperands)
   val slotX = BorgLane.later(true.B)(RegEnable(issueSlot, issuing), cfg.cBusyLoad - cfg.cOperands)
   val execMask = exec.io.mask(slotX)
+  io.issueStats.masked := at(cfg.cOperands) && !flagsX.execOp && !flagsX.barrier && execMask === 0.U
   io.csrSlot := BorgLane.later(true.B)(slotX, cfg.cOperands - 1)
   io.slotBusy := VecInit(slots.map(q => q.running || q.startPending))
 
