@@ -99,6 +99,10 @@ class IssueStatsIO extends Bundle {
   val active     = Bool()      // the issuing slot runs
   val tex        = UInt(5.W)   // BorgSampler's prof
   val masked     = Bool()      // an instruction at its operands with every lane of its slot off
+  val pushes     = Bool()      // an EXPUSH executes
+  val elses      = Bool()      // an EXELSE executes
+  val emptyArm   = Bool()      // an EXPUSH or EXELSE left every lane of its slot off
+  val divergent  = Bool()      // an EXPUSH left some lanes on and some off
 }
 
 /** A quad the core keeps: where its program is and whether it runs. */
@@ -388,6 +392,16 @@ class BorgCore(val cfg: BorgConfig = BorgConfig.Default) extends Module {
     exec.io.slot := slotX
     exec.io.startSlot := Mux(io.coreTrigger.valid, io.triggerSlot, 0.U(cfg.slotBits.W))
     exec.io.push := ex && flagsX.expush; exec.io.els := ex && flagsX.exelse; exec.io.pop := ex && flagsX.expop
+    io.issueStats.pushes := ex && flagsX.expush
+    io.issueStats.elses  := ex && flagsX.exelse
+    // The mask changes at the clock edge, so look at it one cycle after the EXPUSH or EXELSE.
+    val armOp      = RegNext(ex && (flagsX.expush || flagsX.exelse), false.B)
+    val wasPush    = RegNext(flagsX.expush, false.B)
+    val armSlot    = RegNext(slotX)
+    val maskBefore = RegNext(execMask)
+    val maskAfter  = exec.io.mask(armSlot)
+    io.issueStats.emptyArm  := armOp && maskAfter === 0.U
+    io.issueStats.divergent := armOp && wasPush && maskAfter =/= 0.U && maskAfter =/= maskBefore
     exec.io.cond := VecInit(lanes.map(_.io.recARaw))
     // A compute quad starts with only its real invocations: a workgroup may not fill the quad.
     exec.io.start.valid := io.control.start || io.coreTrigger.valid
