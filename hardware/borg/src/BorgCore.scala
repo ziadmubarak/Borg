@@ -98,6 +98,8 @@ class IssueStatsIO extends Bundle {
   val kind       = UInt(2.W)   // the issuing slot's program: 0 fragment, 1 vertex or compute, 2 setup, 3 raster
   val active     = Bool()      // the issuing slot runs
   val tex        = UInt(5.W)   // BorgSampler's prof
+  val tcHit      = Vec(2, Bool())  // per sampler, a texel word from its texel cache
+  val tcMiss     = Vec(2, Bool())  // per sampler, a texel word read from memory
 }
 
 /** A quad the core keeps: where its program is and whether it runs. */
@@ -345,6 +347,8 @@ class BorgCore(val cfg: BorgConfig = BorgConfig.Default) extends Module {
   attach(texUnit.io, f => f.tex || f.texa || f.texs)
   texUnit.io.descWritten := io.descWritten || io.control.start   // a dispatch may sample what the last wrote
   io.issueStats.tex := texUnit.io.prof
+  io.issueStats.tcHit  := texUnit.io.tcHit
+  io.issueStats.tcMiss := texUnit.io.tcMiss
 
   attach(Module(new ExpLogUnit(cfg)).io, _.explog)
   private val rastSlot = attach(rasterUnit.io, _.rast)

@@ -11,6 +11,8 @@ class TexUnitIO(cfg: BorgConfig) extends CoreUnitIO(cfg) {
   val mem  = new GpuMemIO
   val busy = Output(Bool())
   val prof = Output(UInt(5.W))
+  val tcHit  = Output(Vec(2, Bool()))   // perf: per sampler, a texel word from its texel cache
+  val tcMiss = Output(Vec(2, Bool()))   // perf: per sampler, a texel word read from memory
 }
 
 /** TEX, TEXA and TEXS (docs/B2_texture_unit.md). TEXA keeps each lane's w or layer, LOD or bias
@@ -26,6 +28,8 @@ class TexUnit(cfg: BorgConfig) extends Module {
   private val samplers = Seq.fill(2)(Module(new BorgSampler(cfg)))
   samplers.foreach(_.io.invalidate := io.descWritten)
   io.prof := samplers.head.io.prof
+  io.tcHit  := VecInit(samplers.map(_.io.tcHit))
+  io.tcMiss := VecInit(samplers.map(_.io.tcMiss))
 
   // TEXA's and TEXS's state, per quad slot.
   private val S = cfg.quadSlots

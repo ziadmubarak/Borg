@@ -193,7 +193,7 @@ class Borg(val cfg: BorgConfig = BorgConfig.Default) extends Module {
     when(bus.is_writing && bus.address === BorgGpuRegs.perf_issue_offset) { sel := bus.data_in(4, 0) }
     // States: sequencer list, walker, walker binning, tile sequencer; binner; DMA, flusher, core busy.
     val fsm = Cat(core.io.status.running, flusher.io.busy, dma.io.busy, binner.io.fsm, sequencer.io.fsm)
-    perfIssueRead := VecInit((issue :+ fsm) ++ tex ++ Seq.fill(7)(0.U(32.W)))(sel)
+    perfIssueRead := VecInit((issue :+ fsm) ++ tex ++ Seq(st.tcHit(0), st.tcMiss(0), st.tcHit(1), st.tcMiss(1)).map(counter) ++ Seq.fill(3)(0.U(32.W)))(sel)
   }
 
   private def wireBus(): Unit = {

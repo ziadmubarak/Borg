@@ -102,6 +102,8 @@ class BorgSamplerIO(val cfg: BorgConfig) extends Bundle {
   val invalidate = Input(Bool())                                 // descriptors may have changed
   val gpuMem     = new GpuMemIO
   val prof       = Output(UInt(5.W))                             // perf: bit 4 a request, 3:0 the phase
+  val tcHit      = Output(Bool())                                // perf: a texel word from the texel cache
+  val tcMiss     = Output(Bool())                                // perf: a texel word read from memory                           // perf: bit 4 a request, 3:0 the phase
 }
 
 /** Seamless cube filtering: where a tap off face f across edge e (0: i = -1, 1: i = n,
@@ -234,6 +236,7 @@ class BorgSampler(val cfg: BorgConfig) extends Module {
   private val tcIdx = (a: UInt) => a(7, 2) ^ a(13, 8)
   private val tcData = Mem(64, UInt(32.W)); private val tcTag = Mem(64, UInt((GpuMemIO.AddrBits - 2).W))
   private val tcOk = RegInit(VecInit(Seq.fill(64)(false.B)))
+  io.tcHit := false.B; io.tcMiss := false.B
   when(io.invalidate) { tdOk.foreach(_ := false.B); sdOk := false.B; tcOk.foreach(_ := false.B) }
   private val ks = RegInit(0.U(5.W))                      // descriptor word / LOD step
   private val k = RegInit(0.U(3.W))                       // texel word / channel
@@ -710,8 +713,10 @@ class BorgSampler(val cfg: BorgConfig) extends Module {
         raw(k(1, 0)) := d
         when(k === words - 1.U) { k := 0.U; tst := sDecode }.otherwise { k := k + 1.U }
       }
-      when(tcOk(i) && tcTag(i) === a(GpuMemIO.AddrBits - 1, 2)) { got(tcData(i)) }.otherwise {
-        read(memT, a) { d => got(d); tcData(i) := d; tcTag(i) := a(GpuMemIO.AddrBits - 1, 2); tcOk(i) := true.B }
+      val hit = tcOk(i) && tcTag(i) === a(GpuMemIO.AddrBits - 1, 2)
+      io.tcHit := hit
+      when(hit) { got(tcData(i)) }.otherwise {
+        read(memT, a) { d => got(d); tcData(i) := d; tcTag(i) := a(GpuMemIO.AddrBits - 1, 2); tcOk(i) := true.B; io.tcMiss := true.B }
       }
     }
     is(sDecode) {
