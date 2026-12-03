@@ -103,7 +103,7 @@ class BorgSamplerIO(val cfg: BorgConfig) extends Bundle {
   val gpuMem     = new GpuMemIO
   val prof       = Output(UInt(5.W))                             // perf: bit 4 a request, 3:0 the phase
   val tcHit      = Output(Bool())                                // perf: a texel word from the texel cache
-  val tcMiss     = Output(Bool())                                // perf: a texel word read from memory                           // perf: bit 4 a request, 3:0 the phase
+  val tcMiss     = Output(Bool())                                // perf: a texel word read from memory                          
 }
 
 /** Seamless cube filtering: where a tap off face f across edge e (0: i = -1, 1: i = n,
@@ -138,7 +138,7 @@ private[borg] object CubeEdges {
   }
 }
 
-class BorgSampler(val cfg: BorgConfig) extends Module {
+class BorgSampler(val cfg: BorgConfig, val id: Int = 0) extends Module {
   import SamplerCtl._
   val io = IO(new BorgSamplerIO(cfg))
   private val N = cfg.fragLanes
@@ -715,8 +715,9 @@ class BorgSampler(val cfg: BorgConfig) extends Module {
       }
       val hit = tcOk(i) && tcTag(i) === a(GpuMemIO.AddrBits - 1, 2)
       io.tcHit := hit
+      if (BorgDebug.trace) when(hit) { printf(cf"[TC] $id ${a}%x\n") }
       when(hit) { got(tcData(i)) }.otherwise {
-        read(memT, a) { d => got(d); tcData(i) := d; tcTag(i) := a(GpuMemIO.AddrBits - 1, 2); tcOk(i) := true.B; io.tcMiss := true.B }
+        read(memT, a) { d => got(d); tcData(i) := d; tcTag(i) := a(GpuMemIO.AddrBits - 1, 2); tcOk(i) := true.B; io.tcMiss := true.B; if (BorgDebug.trace) printf(cf"[TC] $id ${a}%x\n") }
       }
     }
     is(sDecode) {

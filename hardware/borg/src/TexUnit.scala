@@ -25,7 +25,7 @@ class TexUnit(cfg: BorgConfig) extends Module {
   io.idle()
 
   // Two samplers, each a half of the quad's lanes; both take the LOD from all four.
-  private val samplers = Seq.fill(2)(Module(new BorgSampler(cfg)))
+  private val samplers = Seq.tabulate(2)(i => Module(new BorgSampler(cfg, i)))
   samplers.foreach(_.io.invalidate := io.descWritten)
   io.prof := samplers.head.io.prof
   io.tcHit  := VecInit(samplers.map(_.io.tcHit))
